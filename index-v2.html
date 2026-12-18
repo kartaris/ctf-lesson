@@ -1,0 +1,2094 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#070b10">
+<title>CTF-помощник · коды и шифры</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #070b10;
+    --panel: #0d141b;
+    --text: #d5e2ee;
+    --muted: #6b7f92;
+    --green: #4ade80;
+    --cyan: #38bdf8;
+    --red: #f87171;
+    --yellow: #fbbf24;
+    --border: #1c2a37;
+    --chip: #12202c;
+    --chip-hover: #17293a;
+    --fs: clamp(16px, 0.5vw + 13px, 22px);
+    --ui-fs: clamp(14px, 0.3vw + 12px, 18px);
+    --pad-x: clamp(12px, 2.5vw, 28px);
+  }
+
+  * { box-sizing: border-box; }
+
+  html, body {
+    height: 100%;
+    margin: 0;
+    overflow: hidden;
+  }
+
+  body {
+    background: radial-gradient(circle at 50% 0%, #0f1a24 0%, var(--bg) 65%);
+    color: var(--text);
+    font-family: ui-monospace, SFMono-Regular, "Cascadia Code", Consolas, "Liberation Mono", monospace;
+    font-size: var(--fs);
+    line-height: 1.6;
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
+
+  .terminal {
+    width: 100%;
+    max-width: 1040px;
+    height: 100vh;
+    height: 100dvh;
+    margin: 0 auto;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  /* ---------- вывод ---------- */
+
+  .output {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+    padding-top: calc(14px + env(safe-area-inset-top));
+    padding-right: calc(var(--pad-x) + env(safe-area-inset-right));
+    padding-bottom: 12px;
+    padding-left: calc(var(--pad-x) + env(safe-area-inset-left));
+    scrollbar-width: thin;
+    scrollbar-color: #243242 transparent;
+  }
+
+  .output::-webkit-scrollbar { width: 8px; }
+  .output::-webkit-scrollbar-thumb { background: #243242; border-radius: 4px; }
+
+  .line {
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+    padding: 1px 0;
+  }
+
+  .line.gap { margin-top: 12px; }
+
+  .line-text {
+    flex: 1 1 auto;
+    min-width: 0;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+    user-select: text;
+  }
+
+  .line.action {
+    cursor: pointer;
+    border-radius: 8px;
+    padding: 3px 8px;
+    margin: 0 -8px;
+    transition: background-color .12s;
+  }
+
+  .line.action:hover { background: rgba(56, 189, 248, 0.08); }
+  .line.action:active { background: rgba(56, 189, 248, 0.18); }
+  .line.action:focus-visible { outline: 2px solid var(--cyan); outline-offset: -2px; }
+
+  .prompt { color: var(--green); font-weight: 700; }
+  .cmd { color: var(--text); }
+  .head { color: var(--cyan); font-weight: 700; }
+  .ok { color: var(--green); }
+  .err { color: var(--red); }
+  .dim { color: var(--muted); }
+  .data { color: var(--yellow); }
+  .method { color: var(--cyan); }
+  .flag {
+    color: var(--green);
+    font-weight: 700;
+    text-shadow: 0 0 8px rgba(74, 222, 128, 0.45);
+  }
+
+  .banner { color: var(--cyan); font-weight: 700; letter-spacing: 0.5px; }
+  .banner-rule { color: var(--border); }
+
+  /* ---------- кнопки в строках ---------- */
+
+  .line-actions {
+    flex: none;
+    display: flex;
+    gap: 4px;
+    padding-top: 1px;
+    padding-right: 8px;
+  }
+
+  .line-btn {
+    height: 38px;
+    min-width: 38px;
+    padding: 0 10px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    background: var(--chip);
+    color: var(--muted);
+    font: inherit;
+    font-size: var(--ui-fs);
+    line-height: 1;
+    cursor: pointer;
+    user-select: none;
+    opacity: 0.5;
+    transition: opacity .15s, color .15s, border-color .15s, background-color .15s;
+  }
+
+  .line-btn:hover { color: var(--cyan); border-color: #2a455a; background: var(--chip-hover); }
+  .line-btn:active { transform: scale(0.96); }
+  .line-btn:focus-visible { outline: 2px solid var(--cyan); outline-offset: 1px; opacity: 1; }
+
+  .line:hover .line-btn,
+  .line:focus-within .line-btn { opacity: 1; }
+
+  .line-btn.text-btn { color: var(--cyan); }
+
+  /* На тач-устройствах кнопки видимы всегда: наведения нет. */
+  @media (hover: none) {
+    .line-btn { opacity: 0.9; }
+  }
+
+  @media (pointer: coarse) {
+    .line-btn { height: 42px; min-width: 42px; }
+  }
+
+  /* ---------- панель ввода ---------- */
+
+  .composer {
+    flex: none;
+    position: relative;
+    padding-top: 2px;
+    padding-right: calc(var(--pad-x) + env(safe-area-inset-right));
+    padding-bottom: calc(12px + env(safe-area-inset-bottom));
+    padding-left: calc(var(--pad-x) + env(safe-area-inset-left));
+    background: var(--bg);
+    border-top: 1px solid var(--border);
+  }
+
+  /* ---------- постоянный индикатор прогресса ---------- */
+
+  .status-bar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 2px 4px;
+    font-size: var(--ui-fs);
+    color: var(--muted);
+  }
+
+  .status-label { flex: none; white-space: nowrap; }
+
+  .status-track {
+    flex: 1 1 auto;
+    min-width: 40px;
+    height: 8px;
+    border-radius: 999px;
+    background: #16232f;
+    overflow: hidden;
+  }
+
+  .status-fill {
+    display: block;
+    height: 100%;
+    width: 0%;
+    border-radius: 999px;
+    background: linear-gradient(90deg, #22c55e, #4ade80);
+    transition: width .25s ease;
+  }
+
+  .status-count { flex: none; color: var(--green); font-variant-numeric: tabular-nums; }
+
+  .toolbar {
+    display: flex;
+    gap: 8px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    padding: 10px 0 2px;
+  }
+
+  .toolbar::-webkit-scrollbar { display: none; }
+
+  .chip {
+    flex: none;
+    min-height: 40px;
+    padding: 0 14px;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--chip);
+    color: var(--text);
+    font: inherit;
+    font-size: var(--ui-fs);
+    white-space: nowrap;
+    cursor: pointer;
+    user-select: none;
+    transition: background-color .12s, border-color .12s, color .12s;
+  }
+
+  .chip:hover { background: var(--chip-hover); border-color: #2a455a; }
+  .chip:active { transform: scale(0.97); }
+  .chip:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+  .chip.primary { color: var(--green); border-color: #21402f; background: #0f1f18; }
+
+  .input-line {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 0 2px;
+  }
+
+  .input-line .prompt { flex: none; }
+
+  #input {
+    flex: 1 1 auto;
+    min-width: 0;
+    background: transparent;
+    border: 0;
+    outline: 0;
+    color: var(--text);
+    caret-color: var(--green);
+    font: inherit;
+    font-size: var(--fs);
+    padding: 10px 0;
+  }
+
+  #input::placeholder { color: #3f5061; }
+
+  .send {
+    flex: none;
+    width: 48px;
+    height: 48px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 12px;
+    border: 1px solid var(--border);
+    background: #10202b;
+    color: var(--green);
+    cursor: pointer;
+    transition: background-color .12s, border-color .12s;
+  }
+
+  .send:hover { background: #142a38; border-color: #2a455a; }
+  .send:active { transform: scale(0.96); }
+  .send:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+
+  /* ---------- тост ---------- */
+
+  .toast {
+    position: fixed;
+    left: 50%;
+    bottom: calc(96px + env(safe-area-inset-bottom));
+    transform: translate(-50%, 14px);
+    max-width: min(88vw, 520px);
+    padding: 11px 18px;
+    border-radius: 12px;
+    border: 1px solid #2a455a;
+    background: #14232f;
+    color: var(--text);
+    font-size: var(--ui-fs);
+    line-height: 1.4;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity .18s ease, transform .18s ease;
+    z-index: 50;
+  }
+
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+  /* ---------- адаптив ---------- */
+
+  @media (max-width: 520px) {
+    .chip { min-height: 38px; padding: 0 12px; }
+    .line.action { padding: 4px 8px; }
+    .status-bar { gap: 8px; }
+  }
+
+  @media (max-width: 380px) {
+    .status-label { font-size: 0.86em; }
+    .status-count { font-size: 0.9em; }
+    .line-btn { padding: 0 8px; }
+    .line-btn.text-btn { font-size: 0.9em; }
+  }
+
+  @media (min-width: 1800px) {
+    :root { --fs: 24px; --ui-fs: 18px; }
+    .terminal { max-width: 1400px; }
+  }
+
+  @media (min-width: 2400px) {
+    :root { --fs: 27px; --ui-fs: 20px; }
+    .terminal { max-width: 1700px; }
+    .line-btn { height: 46px; min-width: 46px; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    * { transition: none !important; }
+  }
+
+
+/* ---------- Magic Mode ---------- */
+
+  .magic-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    min-height: 44px;
+    margin-top: 10px;
+    padding: 0 16px;
+    gap: 8px;
+    border-radius: 14px;
+    border: 1px solid #ff2fd0;
+    background: linear-gradient(120deg, #2a0b3a, #3a0f4d);
+    color: #ff7ae8;
+    font: inherit;
+    font-size: var(--ui-fs);
+    font-weight: 700;
+    white-space: nowrap;
+    cursor: pointer;
+    user-select: none;
+    animation: magic-pulse 1.7s ease-in-out infinite;
+  }
+
+  .magic-btn:hover {
+    background: linear-gradient(120deg, #3a0f4d, #4c1266);
+    color: #ffa6f0;
+  }
+  .magic-btn:active { transform: scale(0.98); }
+  .magic-btn:focus-visible { outline: 2px solid #ff2fd0; outline-offset: 3px; }
+  .magic-btn[hidden] { display: none; }
+
+  @keyframes magic-pulse {
+    0%, 100% {
+      box-shadow: 0 0 0 0 rgba(255, 47, 208, 0.55), 0 0 10px rgba(255, 47, 208, 0.3);
+      border-color: #ff2fd0;
+    }
+    50% {
+      box-shadow: 0 0 0 9px rgba(255, 47, 208, 0), 0 0 26px rgba(255, 47, 208, 0.75),
+                  0 0 40px rgba(34, 226, 255, 0.35);
+      border-color: #22e2ff;
+    }
+  }
+
+  /* Глитч при переходе в Cyberpunk */
+  body.glitching .terminal,
+  body.glitching .magic-screen {
+    animation: glitch-shift 0.42s steps(2, end) 2;
+  }
+
+  body.glitching .output {
+    filter: hue-rotate(70deg) contrast(1.4) saturate(1.6);
+  }
+
+  @keyframes glitch-shift {
+    0% { transform: translate(0, 0); filter: none; }
+    20% { transform: translate(-6px, 2px); filter: invert(0.12); }
+    40% { transform: translate(5px, -3px); }
+    60% { transform: translate(-3px, -1px); filter: invert(0.06); }
+    80% { transform: translate(4px, 3px); }
+    100% { transform: translate(0, 0); filter: none; }
+  }
+
+  .magic-screen {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    background:
+      radial-gradient(circle at 12% 8%, rgba(255, 47, 208, 0.16) 0%, transparent 42%),
+      radial-gradient(circle at 88% 92%, rgba(34, 226, 255, 0.14) 0%, transparent 44%),
+      linear-gradient(160deg, #0a0514 0%, #05060b 55%, #0a0410 100%);
+    z-index: 60;
+  }
+
+  .magic-screen[hidden] { display: none; }
+
+  .magic-head {
+    flex: none;
+    padding-top: calc(16px + env(safe-area-inset-top));
+    padding-right: calc(var(--pad-x) + env(safe-area-inset-right));
+    padding-left: calc(var(--pad-x) + env(safe-area-inset-left));
+    max-width: 1040px;
+    width: 100%;
+    margin: 0 auto;
+  }
+
+  /* ---------- QR-код ресурса (Cyberpunk) ---------- */
+
+  .magic-qr {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    margin-top: 12px;
+    padding: 12px;
+    border-radius: 16px;
+    background: linear-gradient(145deg, rgba(34, 226, 255, 0.08), rgba(255, 47, 208, 0.08));
+    border: 1px solid rgba(34, 226, 255, 0.5);
+    box-shadow: 0 0 18px rgba(34, 226, 255, 0.25), inset 0 0 14px rgba(255, 47, 208, 0.08);
+    position: relative;
+  }
+
+  /* QR как маска: модули вырезаны из SVG, сквозь них виден неоновый градиент.
+     Всё офлайн, без внешних запросов. */
+  #qrSourceSvg {
+    position: absolute;
+    width: 0;
+    height: 0;
+    overflow: hidden;
+    pointer-events: none;
+  }
+
+  /* Неоновый QR: светлый градиентный фон (циан → лаванда → розовый)
+     и тёмные модули. Контраст яркости высокий, поэтому сканер читает код,
+     а неоновая палитра сохраняется.
+     Инвертированный вариант (светлые модули на тёмном) пробовали — часть
+     сканеров такое не декодирует, поэтому отказались. */
+  .qr-mask {
+    position: relative;
+    width: 176px;
+    height: 176px;
+    border-radius: 8px;
+    background: linear-gradient(135deg, #d9fbff 0%, #e6ecff 45%, #ffe0f6 100%);
+    box-shadow:
+      0 0 12px rgba(34, 226, 255, 0.75),
+      0 0 26px rgba(168, 85, 247, 0.55),
+      0 0 40px rgba(255, 47, 208, 0.4),
+      inset 0 0 10px rgba(34, 226, 255, 0.35);
+  }
+
+  .qr-mask::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: linear-gradient(160deg, #05131f 0%, #1b0730 55%, #2c0a25 100%);
+    -webkit-mask-image: var(--qr-mask-img);
+    mask-image: var(--qr-mask-img);
+    -webkit-mask-size: contain;
+    mask-size: contain;
+    -webkit-mask-repeat: no-repeat;
+    mask-repeat: no-repeat;
+    -webkit-mask-position: center;
+    mask-position: center;
+  }
+
+  /* Бегущая линия «сканера» поверх QR. */
+  .magic-qr::after {
+    content: "";
+    position: absolute;
+    left: 16px;
+    right: 16px;
+    top: 18px;
+    height: 2px;
+    border-radius: 2px;
+    background: linear-gradient(90deg, transparent, #22e2ff, transparent);
+    box-shadow: 0 0 12px rgba(34, 226, 255, 0.9);
+    animation: qr-scan 2.8s ease-in-out infinite;
+    pointer-events: none;
+  }
+
+  @keyframes qr-scan {
+    0%, 100% { transform: translateY(0); opacity: 0.25; }
+    50% { transform: translateY(160px); opacity: 1; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .magic-qr::after { animation: none; opacity: 0.5; }
+  }
+
+  .magic-qr-caption {
+    font-size: var(--ui-fs);
+    color: #7af0ff;
+    letter-spacing: 0.5px;
+    text-align: center;
+    line-height: 1.4;
+  }
+
+  .magic-title {
+    margin: 0 0 6px;
+    color: #22e2ff;
+    font-size: calc(var(--fs) * 1.2);
+    font-weight: 700;
+    letter-spacing: 1px;
+    text-shadow: 0 0 8px rgba(34, 226, 255, 0.85), 0 0 22px rgba(255, 47, 208, 0.6);
+  }
+
+  .magic-sub {
+    margin: 0 0 10px;
+    color: #e8e0f5;
+    font-size: var(--ui-fs);
+    line-height: 1.55;
+  }
+
+  .magic-hint {
+    margin: 0;
+    color: #9a8fb5;
+    font-size: var(--ui-fs);
+    line-height: 1.5;
+  }
+
+  .magic-output {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+    width: 100%;
+    max-width: 1040px;
+    margin: 0 auto;
+    padding: 10px calc(var(--pad-x) + env(safe-area-inset-right)) 12px calc(var(--pad-x) + env(safe-area-inset-left));
+    scrollbar-width: thin;
+    scrollbar-color: #3d2a52 transparent;
+  }
+
+  .magic-composer {
+    flex: none;
+    width: 100%;
+    max-width: 1040px;
+    margin: 0 auto;
+    padding: 8px calc(var(--pad-x) + env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) calc(var(--pad-x) + env(safe-area-inset-left));
+    border-top: 1px solid #3a2150;
+  }
+
+  .magic-input-line {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .magic-input-line input {
+    flex: 1 1 auto;
+    min-width: 0;
+    background: #0c0716;
+    border: 1px solid #3f2260;
+    border-radius: 12px;
+    color: #eae2f7;
+    caret-color: #22e2ff;
+    font: inherit;
+    font-size: var(--fs);
+    padding: 12px 14px;
+  }
+
+  .magic-input-line input::placeholder { color: #5d4c78; }
+  .magic-input-line input:focus {
+    outline: 2px solid #22e2ff;
+    outline-offset: 1px;
+    box-shadow: 0 0 16px rgba(34, 226, 255, 0.35);
+  }
+
+  .magic-run {
+    flex: none;
+    min-height: 48px;
+    padding: 0 18px;
+    border-radius: 12px;
+    border: 1px solid #22e2ff;
+    background: linear-gradient(120deg, #1a0f33, #2b0f45);
+    color: #7af0ff;
+    font: inherit;
+    font-size: var(--ui-fs);
+    font-weight: 700;
+    white-space: nowrap;
+    cursor: pointer;
+    box-shadow: 0 0 14px rgba(34, 226, 255, 0.3);
+  }
+
+  .magic-run:hover {
+    background: linear-gradient(120deg, #2b0f45, #3d1460);
+    box-shadow: 0 0 22px rgba(34, 226, 255, 0.55);
+  }
+  .magic-run:active { transform: scale(0.97); }
+  .magic-run:focus-visible { outline: 2px solid #ff2fd0; outline-offset: 2px; }
+
+  .magic-exit {
+    flex: none;
+    min-height: 40px;
+    padding: 0 14px;
+    border-radius: 999px;
+    border: 1px solid #4a3068;
+    background: transparent;
+    color: #a99cc2;
+    font: inherit;
+    font-size: var(--ui-fs);
+    white-space: nowrap;
+    cursor: pointer;
+  }
+
+  .magic-exit:hover { color: #eae2f7; border-color: #ff2fd0; }
+  .magic-exit:focus-visible { outline: 2px solid #22e2ff; outline-offset: 2px; }
+
+  .magic-actions {
+    display: flex;
+    gap: 8px;
+    margin-top: 10px;
+    flex-wrap: wrap;
+  }
+
+  @media (max-width: 560px) {
+    .magic-input-line { flex-wrap: wrap; }
+    .magic-run { flex: 1 1 100%; }
+  }
+
+  /* ---------- диалог вставки ---------- */
+
+  .modal-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(3, 7, 11, 0.72);
+    backdrop-filter: blur(3px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    z-index: 100;
+  }
+
+  .modal-backdrop[hidden] { display: none; }
+
+  .modal {
+    width: min(560px, 100%);
+    background: #0e1822;
+    border: 1px solid #24405a;
+    border-radius: 16px;
+    padding: 18px;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6);
+  }
+
+  .modal h2 {
+    margin: 0 0 6px;
+    font-size: calc(var(--ui-fs) * 1.1);
+    color: var(--cyan);
+  }
+
+  .modal p {
+    margin: 0 0 12px;
+    font-size: var(--ui-fs);
+    color: var(--muted);
+    line-height: 1.5;
+  }
+
+  .modal textarea {
+    width: 100%;
+    min-height: 108px;
+    resize: vertical;
+    padding: 12px;
+    border-radius: 12px;
+    border: 1px solid var(--border);
+    background: #0a131b;
+    color: var(--text);
+    font: inherit;
+    font-size: var(--fs);
+    line-height: 1.5;
+  }
+
+  .modal textarea:focus { outline: 2px solid var(--cyan); outline-offset: 1px; }
+
+  .modal-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    justify-content: flex-end;
+    margin-top: 14px;
+  }
+
+  .modal-actions .chip { min-height: 44px; }
+</style>
+</head>
+<body>
+<main class="terminal" id="terminal">
+  <div class="output" id="output" aria-live="polite"></div>
+
+  <div class="composer">
+    <div class="status-bar" id="statusBar">
+      <span class="status-label" id="statusLabel">Задание 1 из 4</span>
+      <span class="status-track"><span class="status-fill" id="statusFill"></span></span>
+      <span class="status-count" id="statusCount">0/4</span>
+    </div>
+
+    <button type="button" class="magic-btn" id="magicOpen" hidden>✦ Войти в Cyberpunk</button>
+
+    <div class="toolbar" id="toolbar">
+      <button type="button" class="chip primary" data-action="paste">📋 Вставить</button>
+      <button type="button" class="chip" data-action="progress">progress</button>
+      <button type="button" class="chip" data-action="help">help</button>
+      <button type="button" class="chip" data-action="clear">clear</button>
+    </div>
+
+    <div class="input-line">
+      <span class="prompt">ctf&gt;</span>
+      <input id="input" autocomplete="off" autocapitalize="off" autocorrect="off"
+             spellcheck="false" enterkeyhint="send" placeholder="команда или текст…">
+      <button type="button" class="send" id="send" aria-label="Выполнить команду">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor"
+             stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M5 12h14M13 6l6 6-6 6"/>
+        </svg>
+      </button>
+    </div>
+  </div>
+</main>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<section class="magic-screen" id="magicScreen" hidden aria-label="Внутри Cyberpunk">
+  <div class="magic-head">
+    <h1 class="magic-title">✦ ВНУТРИ CYBERPUNK</h1>
+    <p class="magic-sub">Операция завершена, цель достигнута. Теперь тебе открыли внутреннюю сеть — здесь ты сам ищешь нужную информацию в чужих данных.</p>
+    <p class="magic-hint">Вставь строку — и помощник сам снимет все слои кодировок и шифров, пока не доберётся до читаемого текста. Работает с Base64, HEX, двоичным кодом, URL-кодированием, азбукой Морзе, rot13, Атбашем, обратным порядком символов и всеми сдвигами Цезаря. Слои можно комбинировать.</p>
+
+    <!-- Место под QR-код: вставь свой SVG на место примера ниже —
+         скрипт сам превратит чёрные модули в неоновую маску Cyberpunk.
+         Пример: QR с ссылкой на статью о QR-кодах (для проверки маски). -->
+    <div class="magic-qr" id="magicQr">
+      <svg id="qrSourceSvg" xmlns="http://www.w3.org/2000/svg" width="200" height="200" viewBox="0 0 37 37" shape-rendering="crispEdges" aria-hidden="true"><path fill="#ffffff" d="M0 0h37v37H0z"/><path stroke="#000000" d="M4 4.5h7m2 0h1m1 0h2m3 0h1m2 0h2m1 0h7M4 5.5h1m5 0h1m3 0h2m2 0h2m1 0h2m1 0h1m1 0h1m5 0h1M4 6.5h1m1 0h3m1 0h1m1 0h5m1 0h3m1 0h3m1 0h1m1 0h3m1 0h1M4 7.5h1m1 0h3m1 0h1m1 0h1m2 0h1m3 0h1m1 0h1m1 0h1m2 0h1m1 0h3m1 0h1M4 8.5h1m1 0h3m1 0h1m1 0h2m1 0h1m1 0h1m2 0h1m1 0h3m1 0h1m1 0h3m1 0h1M4 9.5h1m5 0h1m1 0h1m2 0h7m4 0h1m5 0h1M4 10.5h7m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h7M12 11.5h6m2 0h1m2 0h2M4 12.5h1m1 0h5m4 0h1m2 0h1m2 0h3m2 0h5M4 13.5h2m2 0h2m1 0h2m1 0h3m3 0h4m1 0h4m3 0h1M7 14.5h6m2 0h1m3 0h3m2 0h4M4 15.5h4m1 0h1m1 0h3m1 0h1m2 0h1m8 0h3m1 0h1M6 16.5h1m2 0h2m1 0h1m1 0h2m3 0h1m1 0h1m5 0h1m1 0h2M4 17.5h3m4 0h1m5 0h2m1 0h1m2 0h6m3 0h1M6 18.5h2m2 0h3m1 0h1m1 0h6m2 0h3m2 0h2M4 19.5h1m3 0h1m2 0h3m3 0h1m2 0h1m5 0h2m3 0h1M4 20.5h1m1 0h1m3 0h1m1 0h1m5 0h1m1 0h2m1 0h1m5 0h2M4 21.5h1m2 0h2m3 0h2m5 0h8m1 0h1m1 0h1m1 0h1M4 22.5h1m1 0h1m1 0h1m1 0h2m1 0h4m2 0h1m2 0h1m2 0h2m3 0h1M4 23.5h1m8 0h2m3 0h1m5 0h1m2 0h1m3 0h1M4 24.5h1m2 0h2m1 0h3m1 0h1m1 0h1m2 0h3m2 0h5m1 0h3M12 25.5h2m3 0h6m1 0h1m3 0h5M4 26.5h7m6 0h8m1 0h1m1 0h3M4 27.5h1m5 0h1m1 0h2m3 0h1m1 0h1m3 0h2m3 0h1M4 28.5h1m1 0h3m1 0h1m1 0h2m1 0h2m1 0h4m2 0h5m1 0h1M4 29.5h1m1 0h3m1 0h1m1 0h2m3 0h1m1 0h5m5 0h4M4 30.5h1m1 0h3m1 0h1m1 0h1m1 0h1m1 0h2m1 0h2m1 0h2m2 0h6M4 31.5h1m5 0h1m5 0h1m3 0h1m3 0h2m1 0h3m1 0h1M4 32.5h7m1 0h3m6 0h3m1 0h1m1 0h2m1 0h1"/></svg>
+      <div class="qr-mask" id="qrMask"></div>
+      <div class="magic-qr-caption" id="qrCaption">Отсканируй QR, чтобы открыть ресурс дома</div>
+    </div>
+  </div>
+
+  <div class="magic-output" id="magicOutput" aria-live="polite"></div>
+
+  <div class="magic-composer">
+    <div class="magic-input-line">
+      <input id="magicInput" autocomplete="off" autocapitalize="off" autocorrect="off"
+             spellcheck="false" enterkeyhint="go" placeholder="вставь строку для расшифровки…">
+      <button type="button" class="magic-run" id="magicRun">Расшифровать</button>
+    </div>
+    <div class="magic-actions">
+      <button type="button" class="magic-exit" id="magicExit">← Выйти из Cyberpunk</button>
+    </div>
+  </div>
+</section>
+
+<div class="modal-backdrop" id="pasteModal" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="pasteTitle">
+    <h2 id="pasteTitle">Вставить текст</h2>
+    <p>Вставь текст в поле ниже (долгое нажатие → «Вставить», либо Ctrl+V) и нажми «Вставить в командную строку».</p>
+    <textarea id="pasteArea" placeholder="Сюда можно вставить текст…"></textarea>
+    <div class="modal-actions">
+      <button type="button" class="chip" id="pasteCancel">Отмена</button>
+      <button type="button" class="chip primary" id="pasteApply">Вставить в командную строку</button>
+    </div>
+  </div>
+</div>
+
+<script>
+"use strict";
+
+/* ---------- кодировки ---------- */
+
+const LATIN = "abcdefghijklmnopqrstuvwxyz";
+const CYRILLIC = "абвгдеёжзийклмнопрстуфхцчшщъыьэюя";
+const encoder = new TextEncoder();
+const decoder = new TextDecoder("utf-8", { fatal: true });
+
+const MORSE = {
+  A: ".-", B: "-...", C: "-.-.", D: "-..", E: ".", F: "..-.",
+  G: "--.", H: "....", I: "..", J: ".---", K: "-.-", L: ".-..",
+  M: "--", N: "-.", O: "---", P: ".--.", Q: "--.-", R: ".-.",
+  S: "...", T: "-", U: "..-", V: "...-", W: ".--", X: "-..-",
+  Y: "-.--", Z: "--..",
+  0: "-----", 1: ".----", 2: "..---", 3: "...--", 4: "....-",
+  5: ".....", 6: "-....", 7: "--...", 8: "---..", 9: "----.",
+  ".": ".-.-.-", ",": "--..--", "?": "..--..", "!": "-.-.--",
+  "/": "-..-.", "-": "-....-", "(": "-.--.", ")": "-.--.-",
+  "_": "..--.-"
+};
+
+const MORSE_REVERSE = {};
+for (const [char, code] of Object.entries(MORSE)) MORSE_REVERSE[code] = char;
+
+function toBytes(text) {
+  return encoder.encode(text);
+}
+
+function fromBytes(bytes) {
+  try {
+    return decoder.decode(new Uint8Array(bytes));
+  } catch {
+    throw new Error("из этих байтов не получается текст в UTF-8");
+  }
+}
+
+function base64Encode(text) {
+  let binary = "";
+  for (const byte of toBytes(text)) binary += String.fromCharCode(byte);
+  return btoa(binary);
+}
+
+function base64Decode(text) {
+  const clean = text.replace(/\s+/g, "");
+  let binary;
+  try {
+    binary = atob(clean);
+  } catch {
+    throw new Error("это не похоже на корректный Base64");
+  }
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return fromBytes(bytes);
+}
+
+function hexEncode(text) {
+  return [...toBytes(text)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+function hexDecode(text) {
+  const clean = text.replace(/\s+/g, "");
+  if (!/^[0-9a-fA-F]+$/.test(clean) || clean.length % 2 !== 0) {
+    throw new Error("это не похоже на корректный HEX");
+  }
+  return fromBytes(clean.match(/../g).map((pair) => parseInt(pair, 16)));
+}
+
+function binaryEncode(text) {
+  return [...toBytes(text)].map((b) => b.toString(2).padStart(8, "0")).join(" ");
+}
+
+function binaryDecode(text) {
+  const bits = text.replace(/\s+/g, "");
+  if (!/^[01]+$/.test(bits) || bits.length % 8 !== 0) {
+    throw new Error("бинарный код должен состоять из групп по 8 нулей и единиц");
+  }
+  const bytes = [];
+  for (let i = 0; i < bits.length; i += 8) bytes.push(parseInt(bits.slice(i, i + 8), 2));
+  return fromBytes(bytes);
+}
+
+function urlEncode(text) {
+  return encodeURIComponent(text);
+}
+
+function urlDecode(text) {
+  if (!text.includes("%")) throw new Error("в строке нет URL-кодирования");
+  try {
+    return decodeURIComponent(text);
+  } catch {
+    throw new Error("это не похоже на корректный URL-код");
+  }
+}
+
+function morseEncode(text) {
+  const parts = [];
+  for (const char of text.toUpperCase()) {
+    if (char === " ") {
+      parts.push("/");
+    } else if (MORSE[char]) {
+      parts.push(MORSE[char]);
+    } else {
+      throw new Error(`символ «${char}» нельзя закодировать азбукой Морзе`);
+    }
+  }
+  return parts.join(" ");
+}
+
+function morseDecode(text) {
+  return text.trim().split("/").map((word) => {
+    return word.trim().split(/\s+/).filter(Boolean).map((code) => {
+      if (!MORSE_REVERSE[code]) throw new Error(`неизвестный код Морзе: ${code}`);
+      return MORSE_REVERSE[code];
+    }).join("");
+  }).join(" ");
+}
+
+function rot13(text) {
+  return text.replace(/[a-zA-Z]/g, (char) => {
+    const base = char <= "Z" ? 65 : 97;
+    return String.fromCharCode(((char.charCodeAt(0) - base + 13) % 26) + base);
+  });
+}
+
+function shiftIn(text, shift, alphabet) {
+  let result = "";
+  for (const char of text) {
+    const lower = char.toLowerCase();
+    const index = alphabet.indexOf(lower);
+    if (index === -1) {
+      result += char;
+      continue;
+    }
+    const shifted = alphabet[((index + shift) % alphabet.length + alphabet.length) % alphabet.length];
+    result += char === lower ? shifted : shifted.toUpperCase();
+  }
+  return result;
+}
+
+function caesar(text, shift) {
+  return shiftIn(shiftIn(text, shift, LATIN), shift, CYRILLIC);
+}
+
+function atbash(text) {
+  let result = "";
+  for (const char of text) {
+    const lower = char.toLowerCase();
+    let mirrored = null;
+    if (LATIN.includes(lower)) mirrored = LATIN[LATIN.length - 1 - LATIN.indexOf(lower)];
+    else if (CYRILLIC.includes(lower)) mirrored = CYRILLIC[CYRILLIC.length - 1 - CYRILLIC.indexOf(lower)];
+    if (mirrored === null) result += char;
+    else result += char === lower ? mirrored : mirrored.toUpperCase();
+  }
+  return result;
+}
+
+function reverseText(text) {
+  return [...text].reverse().join("");
+}
+
+const ENCODERS = {
+  base64: base64Encode,
+  hex: hexEncode,
+  binary: binaryEncode,
+  url: urlEncode,
+  morse: morseEncode,
+  rot13: rot13,
+  atbash: atbash,
+  reverse: reverseText
+};
+
+const DECODERS = {
+  base64: base64Decode,
+  hex: hexDecode,
+  binary: binaryDecode,
+  url: urlDecode,
+  morse: morseDecode,
+  rot13: rot13,
+  atbash: atbash,
+  reverse: reverseText
+};
+
+/* ---------- автоопределение ---------- */
+
+function isReadable(text) {
+  if (!text) return false;
+  for (const char of text) {
+    const code = char.codePointAt(0);
+    if (code === 0xfffd) return false;
+    if (code < 32 && char !== "\n" && char !== "\t" && char !== "\r") return false;
+  }
+  return true;
+}
+
+function detect(text) {
+  const found = [];
+  const clean = text.replace(/\s+/g, "");
+  const attempt = (method, fn) => {
+    try {
+      const value = fn();
+      if (value && value !== text && isReadable(value)) found.push([method, value]);
+    } catch {
+      /* не подходит — пропускаем */
+    }
+  };
+
+  if (/^[0-9a-fA-F]+$/.test(clean) && clean.length % 2 === 0) {
+    attempt("hex", () => hexDecode(clean));
+  }
+  if (/^[01]+$/.test(clean) && clean.length % 8 === 0) {
+    attempt("binary", () => binaryDecode(clean));
+  }
+  if (/^[.\-\/\s]+$/.test(text) && /[.-]/.test(text)) {
+    attempt("morse", () => morseDecode(text));
+  }
+  if (text.includes("%")) {
+    attempt("url", () => urlDecode(text));
+  }
+  if (clean.length % 4 === 0 && /^[A-Za-z0-9+/]+={0,2}$/.test(clean)) {
+    attempt("base64", () => base64Decode(clean));
+  }
+  if (/[a-zA-Z]/.test(text)) {
+    found.push(["rot13", rot13(text)]);
+  }
+  return found;
+}
+
+/* ---------- задания ---------- */
+
+/* Все четыре задания — этапы одной операции киберотряда.
+   Каждая легенда заканчивается наводкой на следующий этап. */
+
+const TASKS = [
+  {
+    id: 1,
+    name: "Перехват пакета (Base64)",
+    data: "ZmxhZ3tiYXNlNjRfaXNfZWFzeX0=",
+    hash: "3d7b08be",
+    legend: "Операция начинается. Ты — агент киберотряда, и твой первый объект — перехват пакета данных компании «Арасака». Внутри — длинная строка из букв, цифр и знаков «=», а рядом пометка: «Упаковано в Base64». Это не шифр, а кодировка: способ записать любой текст одними латинскими буквами и цифрами, чтобы он не испортился при передаче. Кстати, придумали её инженеры, которые в 1980-х настраивали электронную почту — им нужно было пересылать файлы через системы, понимавшие только простой текст. Сними упаковку — и в пакете окажется флаг первого этапа.",
+    desc: "Base64 — кодировка: она не скрывает смысл, а просто переписывает текст другими символами. Снять её обратно можно командой decode base64.",
+    hint: "Команда: decode base64 <строка>"
+  },
+  {
+    id: 2,
+    name: "След в логах (HEX)",
+    data: "666c61677b6865785f69735f68616e64797d",
+    hash: "9572965c",
+    legend: "Первый этап пройден, и во флаге оказалась наводка: след ведёт к старому серверу «Арасаки», который ты взломал по пути. Там сохранился журнал событий, но вместо букв в нём пары знаков от 0 до 9 и от A до F. Так компьютер записывает текст внутри себя — каждая пара обозначает один символ. Шестнадцатеричная запись появилась задолго до компьютеров: инженеры и математики использовали её ещё в середине XX века, когда первые вычислительные машины только учились считать. Восстанови сообщение из журнала и узнаешь, куда двигаться дальше.",
+    desc: "HEX — кодировка: каждый символ записан двумя знаками (цифры 0–9 и буквы A–F). Снять такую запись обратно можно командой decode hex.",
+    hint: "Команда: decode hex <строка>"
+  },
+  {
+    id: 3,
+    name: "Записка связного (шифр Цезаря)",
+    data: "iodj{fdhvdu_zdv_khuh}",
+    hash: "c8827bfb",
+    legend: "Журнал вывел тебя на связного, но тот успел уйти, оставив записку. Буквы в ней заменены на соседние по алфавиту: «а» стала «г», «б» стала «д» и так далее. Таким шифром пользовался ещё Гай Юлий Цезарь — древнеримский полководец и правитель, живший больше двух тысяч лет назад: в его письмах буквы тоже были сдвинуты на несколько позиций, чтобы гонец с приказом не выдал тайну, если попадёт в плен. Это уже не кодировка, а шифр: он прячет смысл текста. Подбери, на сколько букв сдвинут алфавит, и прочитай записку — в ней финальная точка операции.",
+    desc: "Шифр Цезаря — это шифр: каждая буква заменена на другую, стоящую дальше по алфавиту на одинаковое число шагов (сдвиг). Команда: decode caesar <сдвиг> <строка>.",
+    hint: "Сдвиг равен 3. Перебирай так: decode caesar 1 <строка>, decode caesar 2 <строка> и так далее — пока не появится осмысленный текст."
+  },
+  {
+    id: 4,
+    name: "Финальный сейф (матрёшка)",
+    data: "NzM3OTZlNzQ3Yjc5NmU2YzcyNjU2NjVmNzI2OTcyNjU2YzZhNzU3MjY1NzI3ZA==",
+    hash: "9fbb00f8",
+    legend: "Финальный этап операции. Записка связного привела тебя к сейфу «Арасаки». Сейф сделан как матрёшка — а эту игрушку придумали в России в конце XIX века, и королевские мастерские до сих пор удивляют иностранцев: внутри одной куклы прячется другая. Здесь так же: внутри одного сейфа — второй, внутри второго — третий. На каждом уровне своё преобразование текста: где-то кодировка, где-то шифр. Снимай слои по одному, не теряя ни одного шага, — и в центре найдёшь главный флаг операции. После этого штаб откроет тебе доступ внутрь Cyberpunk — и ты сможешь сам искать нужную информацию в любых зашифрованных данных.",
+    desc: "Флаг спрятан за тремя преобразованиями, применёнными по очереди: два из них — кодировки, одно — шифр. Раскрывай по одному — результат каждого шага можно скопировать.",
+    hint: "Порядок: decode base64, затем decode hex, затем decode rot13."
+  }
+];
+
+/* ---------- прогресс ---------- */
+
+function loadSolved() {
+  try {
+    const raw = JSON.parse(localStorage.getItem("ctf-solved") || "[]");
+    return new Set(raw.filter((id) => TASKS.some((t) => t.id === id)));
+  } catch {
+    return new Set();
+  }
+}
+
+function saveSolved() {
+  try {
+    localStorage.setItem("ctf-solved", JSON.stringify([...solved]));
+  } catch {
+    /* localStorage может быть недоступен — не страшно */
+  }
+}
+
+function fnv1a(text) {
+  let hash = 0x811c9dc5;
+  for (const byte of toBytes(text)) {
+    hash ^= byte;
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+  }
+  return hash.toString(16).padStart(8, "0");
+}
+
+let solved = loadSolved();
+
+/* ---------- элементы ---------- */
+
+const output = document.getElementById("output");
+const input = document.getElementById("input");
+const toastEl = document.getElementById("toast");
+const sendBtn = document.getElementById("send");
+
+/* ---------- буфер обмена ---------- */
+
+let toastTimer = null;
+
+function toast(message) {
+  toastEl.textContent = message;
+  toastEl.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toastEl.classList.remove("show"), 2200);
+}
+
+function shorten(text, max = 34) {
+  const clean = String(text).replace(/\s+/g, " ").trim();
+  return clean.length > max ? clean.slice(0, max - 1) + "…" : clean;
+}
+
+async function copyText(text) {
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    /* пробуем запасной способ */
+  }
+  try {
+    const area = document.createElement("textarea");
+    area.value = text;
+    area.setAttribute("readonly", "");
+    area.style.position = "fixed";
+    area.style.top = "-1000px";
+    area.style.opacity = "0";
+    document.body.appendChild(area);
+    area.select();
+    area.setSelectionRange(0, area.value.length);
+    const ok = document.execCommand("copy");
+    document.body.removeChild(area);
+    return ok;
+  } catch {
+    return false;
+  }
+}
+
+async function copyWithToast(text) {
+  const ok = await copyText(text);
+  if (ok) toast(`Скопировано: ${shorten(text)}`);
+  else toast("Не удалось скопировать. Выдели текст и скопируй вручную.");
+}
+
+function insertAtCursor(text) {
+  const start = input.selectionStart ?? input.value.length;
+  const end = input.selectionEnd ?? input.value.length;
+  const value = input.value;
+  input.value = value.slice(0, start) + text + value.slice(end);
+  const pos = start + text.length;
+  input.focus();
+  try {
+    input.setSelectionRange(pos, pos);
+  } catch {
+    /* некоторые браузеры не дают управлять курсором — не страшно */
+  }
+}
+
+async function pasteFromClipboard() {
+  if (navigator.clipboard && navigator.clipboard.readText) {
+    try {
+      const text = await navigator.clipboard.readText();
+      if (text && text.trim()) {
+        insertAtCursor(text.trim());
+        toast("Вставлено из буфера.");
+        return;
+      }
+    } catch {
+      /* нет доступа — покажем диалог ручной вставки */
+    }
+  }
+  openPasteModal();
+}
+
+/* ---------- диалог ручной вставки ---------- */
+
+const pasteModal = document.getElementById("pasteModal");
+const pasteArea = document.getElementById("pasteArea");
+
+function openPasteModal() {
+  pasteArea.value = "";
+  pasteModal.hidden = false;
+  pasteArea.focus();
+}
+
+function closePasteModal() {
+  pasteModal.hidden = true;
+  input.focus();
+}
+
+document.getElementById("pasteCancel").addEventListener("click", closePasteModal);
+document.getElementById("pasteApply").addEventListener("click", () => {
+  const text = pasteArea.value;
+  if (!text.trim()) {
+    closePasteModal();
+    return;
+  }
+  closePasteModal();
+  insertAtCursor(text.trim());
+  toast("Вставлено в командную строку.");
+});
+pasteModal.addEventListener("click", (event) => {
+  if (event.target === pasteModal) closePasteModal();
+});
+pasteModal.addEventListener("keydown", (event) => {
+  if (event.key === "Escape") closePasteModal();
+});
+
+/* ---------- вывод ---------- */
+
+const ICON_COPY =
+  '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" ' +
+  'stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+  '<rect x="9" y="9" width="12" height="12" rx="2"/>' +
+  '<path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>';
+
+function scrollDown() {
+  output.scrollTop = output.scrollHeight;
+}
+
+function createLine(className) {
+  const line = document.createElement("div");
+  line.className = "line" + (className ? " " + className : "");
+  const text = document.createElement("div");
+  text.className = "line-text";
+  line.appendChild(text);
+  output.appendChild(line);
+  return { line, text };
+}
+
+function makeButton({ icon, label, title, className }) {
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "line-btn" + (className ? " " + className : "");
+  if (title) {
+    btn.title = title;
+    btn.setAttribute("aria-label", title);
+  }
+  if (icon) btn.innerHTML = icon;
+  if (label) {
+    const span = document.createElement("span");
+    span.textContent = label;
+    btn.appendChild(span);
+  }
+  return btn;
+}
+
+function attachActions(line, buttons) {
+  if (!buttons || !buttons.length) return;
+  const box = document.createElement("div");
+  box.className = "line-actions";
+  for (const btn of buttons) box.appendChild(btn);
+  line.appendChild(box);
+}
+
+function outParts(parts, className = "", buttons = null) {
+  const { line, text } = createLine(className);
+  for (const part of parts) {
+    const span = document.createElement("span");
+    if (part.cls) span.className = part.cls;
+    span.textContent = part.text;
+    text.appendChild(span);
+  }
+  attachActions(line, buttons);
+  scrollDown();
+  return line;
+}
+
+function out(text = "", className = "") {
+  return outParts([{ text, cls: className }]);
+}
+
+function outCopyable(text, className = "", title = "Копировать") {
+  const btn = makeButton({ icon: ICON_COPY, title });
+  btn.addEventListener("click", () => copyWithToast(text));
+  return outParts([{ text, cls: className }], "", [btn]);
+}
+
+function outAction(text, className, onClick) {
+  const line = outParts([{ text, cls: className }], "", null);
+  line.classList.add("action");
+  line.tabIndex = 0;
+  line.setAttribute("role", "button");
+  const handler = () => onClick();
+  line.addEventListener("click", handler);
+  line.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      handler();
+    }
+  });
+  return line;
+}
+
+/* ---------- ограниченный режим («Арасака» глушит сеть) ---------- */
+
+/* С третьего задания компания «Арасака» что-то заподозрила
+   и пытается заглушить сеть. Быстрые кнопки detect/check перестали
+   отвечать, помощник перешёл в ограниченный режим: работают только
+   ручные команды (decode, encode, check — текстом в строке ввода).
+   Полный доступ вернётся после завершения операции внутри Cyberpunk. */
+function limitedModeActive(task) {
+  if (task) return task.id >= 3;
+  return solved.size >= 2 && !magicUnlocked();
+}
+
+function restrictedNotice(kind) {
+  if (kind === "detect") {
+    out("⚠ detect недоступен: сеть заглушена.", "err");
+  } else {
+    out("⚠ Быстрый check недоступен: сеть заглушена.", "err");
+  }
+  out("«Арасака» что-то заподозрила и пытается заглушить сеть.", "err");
+  out("Помощник перешёл в ограниченный режим: быстрые кнопки отключены.", "dim");
+  out("Ручные команды работают — вводи их текстом, как обычно.", "dim");
+  if (kind === "detect") {
+    out("Например: decode caesar 3 <строка> — или посмотри подсказку.", "dim");
+  } else {
+    out("Например: check <флаг> — введи его вручную в строку ввода.", "dim");
+  }
+}
+
+function outData(text, taskRef = null) {
+  const copyBtn = makeButton({ icon: ICON_COPY, title: "Копировать данные" });
+  copyBtn.addEventListener("click", () => copyWithToast(text));
+
+  const detectBtn = makeButton({ label: "detect", title: "Определить кодировку" });
+  detectBtn.classList.add("text-btn");
+  detectBtn.addEventListener("click", () => {
+    if (limitedModeActive(taskRef)) {
+      restrictedNotice("detect");
+      return;
+    }
+    run(`detect ${text}`);
+  });
+
+  return outParts([{ text, cls: "data" }], "", [copyBtn, detectBtn]);
+}
+
+function printResult(method, value, withCheck = false) {
+  const { line, text } = createLine("");
+
+  const label = document.createElement("span");
+  label.className = "method";
+  label.textContent = method + " → ";
+  text.appendChild(label);
+
+  const regex = /flag\{[^}]*\}/g;
+  let last = 0;
+  let match;
+  while ((match = regex.exec(value)) !== null) {
+    if (match.index > last) {
+      const chunk = document.createElement("span");
+      chunk.textContent = value.slice(last, match.index);
+      text.appendChild(chunk);
+    }
+    const flag = document.createElement("span");
+    flag.className = "flag";
+    flag.textContent = match[0];
+    text.appendChild(flag);
+    last = regex.lastIndex;
+  }
+  if (last < value.length) {
+    const chunk = document.createElement("span");
+    chunk.textContent = value.slice(last);
+    text.appendChild(chunk);
+  }
+
+  const buttons = [];
+
+  if (withCheck) {
+    const checkBtn = makeButton({ label: "check", title: "Проверить этот текст как флаг" });
+    checkBtn.classList.add("text-btn");
+    checkBtn.addEventListener("click", () => {
+      if (limitedModeActive(currentTask())) {
+        restrictedNotice("check");
+        return;
+      }
+      run(`check ${value}`);
+    });
+    buttons.push(checkBtn);
+  }
+
+  const copyBtn = makeButton({ icon: ICON_COPY, title: "Копировать результат" });
+  copyBtn.addEventListener("click", () => copyWithToast(value));
+  buttons.push(copyBtn);
+
+  attachActions(line, buttons);
+  scrollDown();
+}
+
+/* ---------- прогресс ---------- */
+
+const statusLabel = document.getElementById("statusLabel");
+const statusFill = document.getElementById("statusFill");
+const statusCount = document.getElementById("statusCount");
+
+function currentTask() {
+  return TASKS.find((task) => !solved.has(task.id)) || null;
+}
+
+function updateStatusBar() {
+  const total = TASKS.length;
+  const done = solved.size;
+  const task = currentTask();
+
+  statusCount.textContent = `${done}/${total}`;
+  statusFill.style.width = `${(done / total) * 100}%`;
+
+  if (task) {
+    statusLabel.textContent = `Задание ${task.id} из ${total}`;
+  } else if (magicUnlocked()) {
+    statusLabel.textContent = "✦ Cyberpunk";
+  } else {
+    statusLabel.textContent = "Все задания решены!";
+  }
+
+  refreshMagicButton();
+}
+
+/* ---------- команды ---------- */
+
+function helpLine(command, description) {
+  if (window.innerWidth < 620) {
+    out("  " + command, "method");
+    out("      " + description, "dim");
+    return;
+  }
+  outParts([
+    { text: "  " + command.padEnd(26), cls: "method" },
+    { text: description, cls: "" }
+  ]);
+}
+
+function showHelp() {
+  out("Команды:", "head");
+  helpLine("help", "эта справка");
+  helpLine("progress", "текущее задание и прогресс");
+  helpLine("hint", "подсказка к текущему заданию");
+  helpLine("encode <метод> <текст>", "закодировать или зашифровать текст");
+  helpLine("decode <метод> <текст>", "раскодировать или расшифровать текст");
+  helpLine("detect <текст>", "подобрать кодировку или шифр");
+  helpLine("check <флаг>", "проверить флаг");
+  helpLine("clear", "очистить экран");
+  helpLine("reset", "сбросить прогресс");
+  out("");
+  out("Кодировки: base64, hex, binary, url, morse", "dim");
+  out("Шифры: rot13, atbash, caesar (шифр Цезаря со сдвигом)", "dim");
+  out("Обратный порядок символов: reverse", "dim");
+  out("");
+  out("Кодировка меняет только форму записи, а шифр прячет смысл текста.", "dim");
+  out("Для Цезаря: encode caesar <сдвиг> <текст>", "dim");
+  out("");
+  out("Примеры:", "head");
+  out("  encode base64 привет", "dim");
+  out("  decode hex 707269766574", "dim");
+  out("  detect ZmxhZ3t0ZXN0fQ==", "dim");
+  out("");
+  out("Подсказки по интерфейсу:", "head");
+  out("  📋 «Вставить» — вставляет текст из буфера в поле ввода.", "dim");
+  out("  Кнопка ⧉ у строки — копирует её содержимое в буфер.", "dim");
+  out("  Кнопка check рядом с результатом — сразу проверяет его как флаг.", "dim");
+  out("  Задания идут по порядку: решил одно — открывается следующее.", "dim");
+  if (limitedModeActive(currentTask())) {
+    out("");
+    out("⚠ Сеть заглушена: помощник в ограниченном режиме.", "err");
+    out("Быстрые кнопки detect и check временно не работают — используй ручные команды текстом.", "dim");
+  }
+}
+
+function showCurrentTask() {
+  const task = currentTask();
+  if (!task) {
+    out("Все задания решены. Отличная работа!", "ok");
+    out("Хочешь начать заново? Введи reset.", "dim");
+    return;
+  }
+
+  out(`Задание ${task.id} из ${TASKS.length}. ${task.name}`, "head");
+  out("Легенда:", "head");
+  out(task.legend);
+  out("");
+  out("Что это такое:", "head");
+  out(task.desc);
+  out("");
+  out("Данные:", "dim");
+  outData(task.data, task);
+  out("");
+
+  if (limitedModeActive(task)) {
+    out("⚠ Сеть заглушена: помощник в ограниченном режиме.", "err");
+    out("Быстрые кнопки detect и check сейчас не работают. Используй ручные команды текстом в строке ввода.", "dim");
+    out("");
+  }
+
+  outAction("Показать подсказку", "dim", showHintForCurrent);
+}
+
+function showHintForCurrent() {
+  const task = currentTask();
+  if (!task) {
+    out("Все задания уже решены — подсказки больше не нужны.", "ok");
+    return;
+  }
+  out(`Подсказка к заданию ${task.id}:`, "head");
+  outCopyable(task.hint, "", "Копировать подсказку");
+}
+
+function progressCommand() {
+  const total = TASKS.length;
+  const done = solved.size;
+  const bar = "█".repeat(done) + "░".repeat(total - done);
+  out(`Прогресс: ${bar} ${done}/${total}`, done === total ? "ok" : "dim");
+  out("");
+  if (done === total) {
+    out("Все задания решены! Чтобы пройти заново, введи reset.", "ok");
+    return;
+  }
+  showCurrentTask();
+}
+
+function encodeCommand(args) {
+  const match = args.match(/^(\S+)\s+([\s\S]+)$/);
+  if (!match) {
+    out("Формат: encode <метод> <текст>", "err");
+    return;
+  }
+  const method = match[1].toLowerCase();
+  const text = match[2];
+
+  if (method === "caesar") {
+    const parts = text.match(/^(-?\d+)\s+([\s\S]+)$/);
+    if (!parts) {
+      out("Для Цезаря: encode caesar <сдвиг> <текст>", "err");
+      return;
+    }
+    printResult("caesar", caesar(parts[2], parseInt(parts[1], 10)));
+    return;
+  }
+
+  const fn = ENCODERS[method];
+  if (!fn) {
+    out(`Неизвестный метод «${method}». Методы: ${Object.keys(ENCODERS).join(", ")}`, "err");
+    return;
+  }
+  try {
+    printResult(method, fn(text));
+  } catch (error) {
+    out(error.message, "err");
+  }
+}
+
+function decodeCommand(args) {
+  const match = args.match(/^(\S+)\s+([\s\S]+)$/);
+  if (!match) {
+    out("Формат: decode <метод> <текст>", "err");
+    return;
+  }
+  const method = match[1].toLowerCase();
+  const text = match[2];
+
+  if (method === "caesar") {
+    const parts = text.match(/^(-?\d+)\s+([\s\S]+)$/);
+    if (!parts) {
+      out("Для Цезаря: decode caesar <сдвиг> <текст>", "err");
+      return;
+    }
+    printResult("caesar", caesar(parts[2], -parseInt(parts[1], 10)));
+    return;
+  }
+
+  const fn = DECODERS[method];
+  if (!fn) {
+    out(`Неизвестный метод «${method}». Методы: ${Object.keys(DECODERS).join(", ")}`, "err");
+    return;
+  }
+  try {
+    printResult(method, fn(text));
+  } catch (error) {
+    out(error.message, "err");
+  }
+}
+
+function detectCommand(args) {
+  if (!args.trim()) {
+    out("Формат: detect <текст>", "err");
+    return;
+  }
+  const text = args.trim();
+
+  const found = detect(text);
+  if (found.length === 0) {
+    out("Не удалось подобрать способ. Попробуй команды encode/decode вручную.", "err");
+    return;
+  }
+  out("Возможные варианты:", "head");
+  for (const [method, value] of found) printResult(method, value, true);
+
+  if (/[a-zA-Zа-яА-Я]/.test(text)) {
+    out("");
+    out("Если перед тобой шифр Цезаря, буквы просто сдвинуты по алфавиту.", "dim");
+    out("rot13 — это лишь сдвиг на 13 букв, но сдвиг может быть любым.", "dim");
+    const line = outParts([{ text: "Быстрый перебор: ", cls: "" }], "", null);
+    const buttons = [1, 2, 3].map((shift) => {
+      const btn = makeButton({ label: `сдвиг ${shift}`, title: `Расшифровать со сдвигом ${shift}` });
+      btn.classList.add("text-btn");
+      btn.addEventListener("click", () => run(`decode caesar ${shift} ${text}`));
+      return btn;
+    });
+    attachActions(line, buttons);
+    scrollDown();
+  }
+}
+
+/* ---------- Cyberpunk Mode ---------- */
+
+const MAGIC_DEPTH = 3;
+const magicOpenBtn = document.getElementById("magicOpen");
+const magicScreen = document.getElementById("magicScreen");
+const magicOutput = document.getElementById("magicOutput");
+const magicInput = document.getElementById("magicInput");
+const magicRunBtn = document.getElementById("magicRun");
+const magicExitBtn = document.getElementById("magicExit");
+
+let memoryReturnFocus = null;
+
+function magicUnlocked() {
+  return solved.size >= TASKS.length;
+}
+
+function refreshMagicButton() {
+  magicOpenBtn.hidden = !magicUnlocked();
+}
+
+/* Короткий глитч при входе и выходе из режима. */
+function glitchTransition(callback) {
+  document.body.classList.add("glitching");
+  setTimeout(() => {
+    callback();
+    setTimeout(() => document.body.classList.remove("glitching"), 450);
+  }, 380);
+}
+
+function openMagicMode() {
+  if (!magicUnlocked()) return;
+  memoryReturnFocus = document.activeElement;
+  glitchTransition(() => {
+    magicScreen.hidden = false;
+    if (!magicOutput.children.length) {
+      magicOut("✦ Ты внутри Cyberpunk.", "ok");
+      magicOut("Операция завершена, цель достигнута — теперь ищи нужную информацию сам: вставь строку ниже и нажми «Расшифровать».", "dim");
+      magicOut("");
+      magicOut("Помощник сам переберёт все способы из обычного режима и снимет цепочку слоёв.", "dim");
+    }
+    magicInput.focus();
+  });
+}
+
+function closeMagicMode() {
+  glitchTransition(() => {
+    magicScreen.hidden = true;
+    if (memoryReturnFocus && typeof memoryReturnFocus.focus === "function") {
+      memoryReturnFocus.focus();
+    } else {
+      input.focus();
+    }
+  });
+}
+
+magicOpenBtn.addEventListener("click", openMagicMode);
+magicExitBtn.addEventListener("click", closeMagicMode);
+magicRunBtn.addEventListener("click", () => {
+  const text = magicInput.value.trim();
+  if (!text) {
+    toast("Сначала вставь строку для расшифровки.");
+    magicInput.focus();
+    return;
+  }
+  magicDetect(text);
+  magicInput.focus();
+});
+magicInput.addEventListener("keydown", (event) => {
+  if (event.key === "Enter") {
+    event.preventDefault();
+    magicRunBtn.click();
+  }
+});
+
+/* Печать в вывод Cyberpunk (отдельно от обычного терминала). */
+function magicOut(text = "", className = "") {
+  const div = document.createElement("div");
+  div.className = "line" + (className ? " " + className : "");
+  const body = document.createElement("div");
+  body.className = "line-text";
+  if (className) body.className += " " + className;
+  body.textContent = text;
+  div.appendChild(body);
+  magicOutput.appendChild(div);
+  magicOutput.scrollTop = magicOutput.scrollHeight;
+  return div;
+}
+
+function magicPrintResult(method, value, withCheck = false) {
+  const line = document.createElement("div");
+  line.className = "line";
+  const body = document.createElement("div");
+  body.className = "line-text";
+
+  const label = document.createElement("span");
+  label.className = "method";
+  label.textContent = method + " → ";
+  body.appendChild(label);
+
+  const regex = /flag\{[^}]*\}/g;
+  let last = 0;
+  let match;
+  while ((match = regex.exec(value)) !== null) {
+    if (match.index > last) {
+      const chunk = document.createElement("span");
+      chunk.textContent = value.slice(last, match.index);
+      body.appendChild(chunk);
+    }
+    const flag = document.createElement("span");
+    flag.className = "flag";
+    flag.textContent = match[0];
+    body.appendChild(flag);
+    last = regex.lastIndex;
+  }
+  if (last < value.length) {
+    const chunk = document.createElement("span");
+    chunk.textContent = value.slice(last);
+    body.appendChild(chunk);
+  }
+
+  line.appendChild(body);
+
+  const actions = document.createElement("div");
+  actions.className = "line-actions";
+
+  if (withCheck) {
+    const checkBtn = makeButton({ label: "check", title: "Проверить этот текст как флаг" });
+    checkBtn.classList.add("text-btn");
+    checkBtn.addEventListener("click", () => {
+      closeMagicMode();
+      setTimeout(() => run(`check ${value}`), 900);
+    });
+    actions.appendChild(checkBtn);
+  }
+
+  const copyBtn = makeButton({ icon: ICON_COPY, title: "Копировать результат" });
+  copyBtn.addEventListener("click", () => copyWithToast(value));
+  actions.appendChild(copyBtn);
+
+  line.appendChild(actions);
+  magicOutput.appendChild(line);
+  magicOutput.scrollTop = magicOutput.scrollHeight;
+}
+
+/* Оцениваем, насколько результат похож на разгаданный текст. */
+function scoreResult(value) {
+  if (/flag\{[^}]*\}/.test(value)) return 100;
+  const letters = (value.match(/[a-zA-Zа-яА-ЯёЁ]/g) || []).length;
+  const spaces = (value.match(/\s/g) || []).length;
+  const junk = (value.match(/[^\w\sа-яА-ЯёЁ{}_.,!?%+=\-\/]/g) || []).length;
+  if (letters < 4) return 0;
+  const ratio = letters / value.length;
+  if (ratio < 0.7) return 0;
+  if (junk > letters * 0.2) return 0;
+  return Math.max(1, Math.round(letters + spaces * 2 - junk * 4));
+}
+
+function magicScrollTop() {
+  magicOutput.scrollTop = 0;
+}
+
+/* Автоматически снимает все слои кодировок и шифров,
+   пока не доберётся до читаемого текста или флага. */
+function magicDetect(startText) {
+  const results = [];
+  const seen = new Set([startText]);
+  const queue = [{ text: startText, chain: [] }];
+  let expansions = 0;
+
+  while (queue.length && expansions < 20000) {
+    const { text, chain } = queue.shift();
+    if (chain.length >= MAGIC_DEPTH) continue;
+
+    const candidates = [];
+
+    for (const [method, fn] of Object.entries(DECODERS)) {
+      try {
+        candidates.push([method, fn(text)]);
+      } catch {
+        /* метод не подходит */
+      }
+    }
+
+    /* Сдвиги Цезаря перебираем только для текста, похожего на буквенный:
+       иначе перебор взрывается на строках из цифр и знаков. */
+    const looksLikeText = /^[a-zA-Zа-яА-ЯёЁ\s{}_\-.,!?]+$/.test(text);
+    if (looksLikeText && chain.length < MAGIC_DEPTH - 1) {
+      for (let shift = 1; shift <= 25; shift++) {
+        candidates.push([`caesar(${shift})`, caesar(text, -shift)]);
+      }
+    }
+
+    for (const [method, value] of candidates) {
+      expansions += 1;
+      if (!value || value === text || seen.has(value)) continue;
+      if (!isReadable(value)) continue;
+      seen.add(value);
+
+      const nextChain = [...chain, method];
+      const score = scoreResult(value);
+      if (score > 0) results.push({ chain: nextChain, value, score });
+      queue.push({ text: value, chain: nextChain });
+    }
+  }
+
+  results.sort((a, b) => b.score - a.score || a.chain.length - b.chain.length);
+
+  const unique = [];
+  const seenValues = new Set();
+  for (const item of results) {
+    if (seenValues.has(item.value)) continue;
+    seenValues.add(item.value);
+    unique.push(item);
+  }
+
+  magicOut("▸ Вход: " + shorten(startText, 60), "dim");
+  magicOut("");
+
+  if (unique.length === 0) {
+    magicOut("Не нашёл читаемого текста. Проверь, что строка скопирована полностью.", "err");
+    return;
+  }
+
+  /* Сначала флаги, затем самые правдоподобные тексты. */
+  const flagsOnly = unique.filter((item) => /flag\{[^}]*\}/.test(item.value));
+  const toShow = flagsOnly.length ? flagsOnly : unique.slice(0, 5);
+
+  for (const item of toShow) {
+    const isFlag = /flag\{[^}]*\}/.test(item.value);
+    magicPrintResult(item.chain.join(" → "), item.value, isFlag);
+  }
+
+  magicOut("");
+  magicOut("Если флаг найден — нажми check рядом с ним: помощник вернётся в обычный режим и проверит ответ.", "dim");
+  magicScrollTop();
+}
+
+function checkCommand(args) {
+  if (!args.trim()) {
+    out("Формат: check <флаг>", "err");
+    return;
+  }
+  const hash = fnv1a(args.trim().toLowerCase());
+  const task = TASKS.find((t) => t.hash === hash);
+  if (!task) {
+    out("Флаг неверный. Попробуй ещё раз — или открой подсказку командой hint.", "err");
+    return;
+  }
+  if (solved.has(task.id)) {
+    out(`Флаг верный! Задание ${task.id} уже было решено.`, "ok");
+    return;
+  }
+  solved.add(task.id);
+  saveSolved();
+  updateStatusBar();
+  out(`Флаг верный! Задание ${task.id} «${task.name}» решено.`, "ok");
+  out("");
+
+  if (solved.size === TASKS.length) {
+    out("★ Поздравляю! Все задания решены. Ты разобрался с кодировками и шифрами! ★", "ok");
+    out("");
+    out("✦ Доступ внутрь Cyberpunk открыт ✦", "head");
+    out("Кнопка «✦ Войти в Cyberpunk» появилась в панели внизу и пульсирует неоном. Нажми её — откроется отдельный экран «Внутри Cyberpunk».", "dim");
+    out("Там ты сам ищешь нужную информацию: вставь любую строку — и помощник снимет все слои кодировок и шифров (Base64, HEX, двоичный код, URL-кодирование, Морзе, rot13, Атбаш, обратный порядок и все сдвиги Цезаря).", "dim");
+    out("Вернуться в обычный режим можно кнопкой «← Выйти из Cyberpunk».", "dim");
+    return;
+  }
+  out("Следующее задание:", "head");
+  showCurrentTask();
+}
+
+function clearScreen() {
+  output.innerHTML = "";
+}
+
+function run(line) {
+  outParts([{ text: "ctf> ", cls: "prompt" }, { text: line, cls: "cmd" }]);
+
+  const trimmed = line.trim();
+  if (!trimmed) return;
+
+  const match = trimmed.match(/^(\S+)\s*([\s\S]*)$/);
+  const command = match[1].toLowerCase();
+  const args = match[2];
+
+  switch (command) {
+    case "help":
+      showHelp();
+      break;
+    case "progress":
+      progressCommand();
+      break;
+    case "hint":
+      showHintForCurrent();
+      break;
+    case "encode":
+      encodeCommand(args);
+      break;
+    case "decode":
+      decodeCommand(args);
+      break;
+    case "detect":
+      detectCommand(args);
+      break;
+    case "check":
+      checkCommand(args);
+      break;
+    case "clear":
+      clearScreen();
+      break;
+    case "reset":
+      solved = new Set();
+      saveSolved();
+      updateStatusBar();
+      out("Прогресс сброшен.", "dim");
+      out("");
+      showCurrentTask();
+      break;
+    default:
+      out(`Неизвестная команда «${command}». Введи help.`, "err");
+  }
+}
+
+/* ---------- ввод ---------- */
+
+let history = [];
+let historyIndex = 0;
+
+function submit() {
+  const line = input.value;
+  input.value = "";
+  if (line.trim()) {
+    history.push(line);
+    historyIndex = history.length;
+  }
+  run(line);
+  input.focus();
+}
+
+input.addEventListener("keydown", (event) => {
+  if (event.key === "Enter") {
+    event.preventDefault();
+    submit();
+  } else if (event.key === "ArrowUp") {
+    if (historyIndex > 0) {
+      historyIndex -= 1;
+      input.value = history[historyIndex] || "";
+    }
+    event.preventDefault();
+  } else if (event.key === "ArrowDown") {
+    if (historyIndex < history.length - 1) {
+      historyIndex += 1;
+      input.value = history[historyIndex] || "";
+    } else {
+      historyIndex = history.length;
+      input.value = "";
+    }
+    event.preventDefault();
+  } else if (event.key.toLowerCase() === "l" && event.ctrlKey) {
+    event.preventDefault();
+    clearScreen();
+  }
+});
+
+/* Кнопка отправки не должна забирать фокус у поля ввода
+   (иначе на телефоне закрывается клавиатура). */
+sendBtn.addEventListener("mousedown", (event) => event.preventDefault());
+sendBtn.addEventListener("touchstart", (event) => event.preventDefault(), { passive: false });
+sendBtn.addEventListener("click", submit);
+
+document.getElementById("toolbar").addEventListener("click", (event) => {
+  const btn = event.target.closest("[data-action]");
+  if (!btn) return;
+  const action = btn.dataset.action;
+  if (action === "paste") pasteFromClipboard();
+  else if (action === "progress") run("progress");
+  else if (action === "help") run("help");
+  else if (action === "clear") clearScreen();
+});
+
+/* Фокус по клику на пустой области, но не мешаем выделять текст
+   и не перебиваем клики по кнопкам и интерактивным строкам. */
+document.getElementById("terminal").addEventListener("click", (event) => {
+  const selection = window.getSelection();
+  if (selection && selection.toString()) return;
+  if (event.target.closest("button, input, .action")) return;
+  input.focus();
+});
+
+/* ---------- старт ---------- */
+
+updateStatusBar();
+
+out("CTF-ПОМОЩНИК · КОДЫ И ШИФРЫ", "banner");
+out("─────────────────────────────", "banner-rule");
+out("");
+out("Привет! Я помогу кодировать, декодировать и решать CTF-задания.");
+outParts([
+  { text: "Задания идут по порядку. Введи ", cls: "" },
+  { text: "help", cls: "head" },
+  { text: " — список команд, ", cls: "" },
+  { text: "progress", cls: "head" },
+  { text: " — прогресс и текущее задание.", cls: "" }
+]);
+out("");
+out("Совет: строки с кнопкой ⧉ копируются в один клик, а «📋 Вставить» вставляет текст из буфера.", "dim");
+out("");
+showCurrentTask();
+
+/* Автофокус только там, где есть физическая клавиатура:
+   на телефоне он сразу открывает экранную клавиатуру и прячет текст. */
+if (window.matchMedia("(hover: hover) and (pointer: fine)").matches) {
+  input.focus();
+}
+
+/* ---------- QR-код в Cyberpunk ---------- */
+/* Автопреобразование вставленного SVG-QR в неоновую маску.
+   Берёт любой <svg id="qrSourceSvg"> (чёрные модули, белый фон),
+   убирает белый фон, превращает модули в data-URL и подставляет
+   как mask-image — так QR сам получает неоновый градиент Cyberpunk. */
+function initQrMask() {
+  const src = document.getElementById("qrSourceSvg");
+  const mask = document.getElementById("qrMask");
+  if (!src || !mask) return;
+
+  try {
+    const clone = src.cloneNode(true);
+    clone.removeAttribute("id");
+    clone.setAttribute("xmlns", "http://www.w3.org/2000/svg");
+
+    /* Убираем белые фоновые элементы и делаем все модули чёрными:
+       mask-image берёт непрозрачность, поэтому модули должны быть
+       полностью непрозрачными (вне зависимости от исходного цвета). */
+    const isWhite = (v) => {
+      const s = (v || "").trim().toLowerCase();
+      return /^#(?:fff|ffffff|fefefe|f0f0f0)$/.test(s) ||
+             s === "white" || s === "rgb(255,255,255)" || s === "rgb(255, 255, 255)";
+    };
+    Array.from(clone.querySelectorAll("path, rect, circle, polygon, polyline, line, g")).forEach((el) => {
+      const fill = el.getAttribute("fill");
+      const stroke = el.getAttribute("stroke");
+      if (isWhite(fill) || isWhite(stroke)) {
+        if (isWhite(fill) && !stroke) { el.remove(); return; }
+      }
+      if (fill && !isWhite(fill)) el.setAttribute("fill", "#000");
+      if (stroke && !isWhite(stroke)) el.setAttribute("stroke", "#000");
+    });
+
+    /* Если рисование модулей шло через stroke, у path слишком тонкая линия
+       после масштабирования. Задаём stroke-width, чтобы модули были плотными. */
+    clone.querySelectorAll("path").forEach((p) => {
+      if (p.getAttribute("stroke")) p.setAttribute("stroke-width", "1");
+    });
+
+    clone.style.display = "block";
+    clone.style.width = "100%";
+    clone.style.height = "100%";
+
+    const xml = new XMLSerializer().serializeToString(clone);
+    const encoded = "data:image/svg+xml;utf8," + encodeURIComponent(xml);
+    mask.style.setProperty("--qr-mask-img", `url("${encoded}")`);
+  } catch {
+    /* если что-то пошло не так — QR покажет исходный SVG */
+  }
+}
+initQrMask();
+</script>
+</body>
+</html>
